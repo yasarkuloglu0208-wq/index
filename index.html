@@ -936,7 +936,7 @@
             min-width: 0;
         }
 
-     .page-slider-stage {
+        .page-slider-stage {
             position: relative;
             width: 100%;
             height: 300px;
@@ -960,10 +960,9 @@
             object-fit: contain;
             cursor: pointer;
             display: block;
-			
         }
 
-   @media (max-width: 540px) {
+        @media (max-width: 540px) {
             .page-slider-stage img {
                 max-height: 380px;
             }
@@ -1945,8 +1944,10 @@
                     <button type="button" class="btn btn-sec" id="btnDuzenlemeIptal" style="display:none;">Düzenlemeyi İptal Et</button>
                     <button type="button" class="btn btn-sec" id="btnJsonIndir">JSON Yedek İndir</button>
                     <button type="button" class="btn btn-sec" id="btnJsonYukleTetik">JSON Yükle</button>
+                    <button type="button" class="btn btn-sec" id="btnGithubYedekGuncelle">GitHub'dan Yedeği Güncelle</button>
                     <input type="file" id="dosyaYukle" accept=".json,application/json,text/plain" style="display:none">
                 </div>
+                <div id="githubYedekDurum" style="font-size:0.78rem; color:var(--text-muted); margin-top:6px;"></div>
             </div>
 
             <div class="card">
@@ -1999,6 +2000,8 @@
     const FONT_KEY = 'cok_amacli_arsiv_yazi_olcek';
     const PIN_KEY = 'cok_amacli_arsiv_pin';
     const IMG_OPT_KEY = 'cok_amacli_gorsel_ayar_v1';
+    const RAW_YEDEK_URL = 'https://raw.githubusercontent.com/yasarkuloglu0208-wq/arsiv.yedek.json/refs/heads/main/arsiv_yedek.json';
+    const GITHUB_INIT_KEY = 'cok_amacli_github_ilk_yukleme_v1';
 
     const GECERLI_KOY_RENKLERI = ['mavi', 'yesil', 'bordo', 'amber', 'mor'];
     const AY_ADLARI = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
@@ -2295,7 +2298,7 @@
         const footer = document.createElement('div');
         footer.className = 'page-slider-footer';
 
-     const cap = document.createElement('div');
+        const cap = document.createElement('div');
         cap.className = 'page-slider-caption';
         const temizAciklama = String(aktifResim.caption || '').trim();
         cap.textContent = temizAciklama || String(sayfaBasligi || '').trim();
@@ -2461,7 +2464,220 @@
         guvenliLocalStorageYaz(IMG_OPT_KEY, JSON.stringify(gorselAyar));
     }
 
-    document.addEventListener('DOMContentLoaded', function() {
+    function yedekPaketiniUygula(data, sessiz = false) {
+        if (Array.isArray(data)) {
+            const oncekiKayitlar = [...kayitlar];
+            kayitlar = data;
+            if (!veriyiKaydet()) {
+                kayitlar = oncekiKayitlar;
+                return false;
+            }
+            ekraniYenile();
+            if (!sessiz) alert('Yedek başarıyla geri yüklendi.');
+            return true;
+        }
+
+        if (data && typeof data === 'object') {
+            const oncekiKayitlar = [...kayitlar];
+            const oncekiIlIlceler = [...ilIlceler];
+            const oncekiSayfalar = [...sayfalar];
+            const oncekiBaslik = { ...ustBaslikBilgi, resimler: [...(ustBaslikBilgi.resimler || [])] };
+
+            if (Array.isArray(data.sayfalar)) {
+                sayfalar = sayfaDizisiniNormalizeEt(data.sayfalar);
+                if (!sayfalariKaydet()) {
+                    sayfalar = oncekiSayfalar;
+                    return false;
+                }
+            }
+
+            if (Array.isArray(data.ilIlceler)) {
+                ilIlceler = ilIlceDizisiniNormalizeEt(data.ilIlceler);
+                if (!ilIlceleriKaydet()) {
+                    ilIlceler = oncekiIlIlceler;
+                    return false;
+                }
+            }
+
+            if (Array.isArray(data.kayitlar)) {
+                kayitlar = data.kayitlar;
+                if (!veriyiKaydet()) {
+                    kayitlar = oncekiKayitlar;
+                    return false;
+                }
+            }
+
+            if (data.ustBaslik) {
+                const yuklenenSlaytlar = Array.isArray(data.ustBaslik.resimler)
+                    ? slaytDizisiNormalizeEt(data.ustBaslik.resimler)
+                    : (data.ustBaslik.resim ? [{ src: data.ustBaslik.resim, caption: String(data.ustBaslik.slaytAltyazi || '') }] : []);
+                const adayBaslik = {
+                    ana: data.ustBaslik.ana || ustBaslikBilgi.ana,
+                    alt: data.ustBaslik.alt || ustBaslikBilgi.alt,
+                    resimler: yuklenenSlaytlar,
+                    slaytSureMs: parseInt(data.ustBaslik.slaytSureMs, 10) || 3500
+                };
+                if (!guvenliLocalStorageYaz(HEADER_KEY, JSON.stringify(adayBaslik))) {
+                    ustBaslikBilgi = oncekiBaslik;
+                    return false;
+                }
+                ustBaslikBilgi = adayBaslik;
+                aktifSlaytIndex = 0;
+                ustBaslikUygula();
+                slaytZamanlayiciBaslat();
+            }
+
+            ekraniYenile();
+            if (!sessiz) {
+                alert(`Yedek başarıyla yüklendi.\nKöy Sayfası: ${sayfalar.length} | İl/İlçe: ${ilIlceler.length} | Kayıt: ${kayitlar.length}`);
+            }
+            return true;
+        }
+
+        if (!sessiz) alert('Yedek dosyası formatı tanınmadı.');
+        return false;
+    }
+
+    async function githubRawYedekCek(zorla = false, butonEl = null) {
+        const durumEl = document.getElementById('githubYedekDurum');
+        const dahaOnceYuklendi = localStorage.getItem(GITHUB_INIT_KEY) === '1';
+        const mevcutVeriVar = Boolean(
+            localStorage.getItem(STORAGE_KEY) ||
+            localStorage.getItem(PAGES_KEY) ||
+            localStorage.getItem(IL_ILCE_KEY)
+        );
+
+        if (!zorla && (dahaOnceYuklendi || mevcutVeriVar)) {
+            return false;
+        }
+
+        const ilkYazi = butonEl ? butonEl.textContent : '';
+        if (butonEl) {
+            butonEl.disabled = true;
+            butonEl.textContent = 'GitHub\'dan Yükleniyor...';
+        }
+        if (durumEl) {
+            durumEl.textContent = 'GitHub deposundan yedek verisi çekiliyor...';
+        }
+
+        try {
+            const yanit = await fetch(RAW_YEDEK_URL, { cache: 'no-store' });
+            if (!yanit.ok) {
+                throw new Error('Bağlantı hatası: HTTP ' + yanit.status);
+            }
+            const hamMetin = (await yanit.text()).replace(/^\uFEFF/, '').trim();
+            const data = JSON.parse(hamMetin);
+            const basarili = yedekPaketiniUygula(data, !zorla);
+            if (basarili) {
+                guvenliLocalStorageYaz(GITHUB_INIT_KEY, '1');
+                if (durumEl) {
+                    durumEl.textContent = `GitHub yedeği yüklendi (${bugunStr()}). Köy: ${sayfalar.length}, İl/İlçe: ${ilIlceler.length}, Kayıt: ${kayitlar.length}`;
+                }
+            }
+            return basarili;
+        } catch (err) {
+            console.warn('GitHub Raw yedek yüklenemedi:', err);
+            if (durumEl && zorla) {
+                durumEl.textContent = 'GitHub yedeği alınamadı: ' + (err && err.message ? err.message : 'Ağ veya dosya hatası.');
+            }
+            if (zorla) {
+                alert('GitHub yedeği çekilemedi: ' + (err && err.message ? err.message : 'İnternet bağlantısını kontrol edin.'));
+            }
+            return false;
+        } finally {
+            if (butonEl) {
+                butonEl.disabled = false;
+                butonEl.textContent = ilkYazi || 'GitHub\'dan Yedeği Güncelle';
+            }
+        }
+    }
+
+    function varsayilanOrnekVerileriYukle() {
+        const bugun = bugunStr();
+        if (!localStorage.getItem(STORAGE_KEY) && kayitlar.length === 0) {
+            kayitlar = [
+                {
+                    id: '00001',
+                    mod: 'belge',
+                    baslik: 'Türk Tarihi ve Kültür Atlası',
+                    altBilgi: 'Araştırma Yayınları',
+                    kategori: 'Kitap',
+                    tarih: bugun,
+                    ekBilgi: 'Raf A-01',
+                    metin: 'İlk Çağdan günümüze Türk devletleri ve kültür tarihini kapsayan temel başvuru kaynağı.',
+                    gorsel: '',
+                    favori: true
+                },
+                {
+                    id: '00002',
+                    mod: 'siir',
+                    baslik: 'Dağların Ardında',
+                    altBilgi: 'Kişisel Defter',
+                    kategori: 'Hece Ölçüsü',
+                    tarih: bugun,
+                    ekBilgi: 'Ilgaz',
+                    metin: 'Sabahın serinliğinde uyanır sisli doruklar,\nEski zaman türküsünü fısıldar ulu çamlar.',
+                    gorsel: '',
+                    favori: false
+                }
+            ];
+            veriyiKaydet();
+        }
+
+        if (!localStorage.getItem(PAGES_KEY) && sayfalar.length === 0) {
+            sayfalar = [
+                {
+                    id: 'K-00001',
+                    baslik: 'Merkez Köy',
+                    koyAdi: 'Merkez Köy',
+                    renkTemasi: 'mavi',
+                    altBaslik: `Kayıt: ${bugun}`,
+                    metin: 'Köy seçerek bu köyün sayfasını açabilir, yeni yazılar ekleyebilir ve köy fotoğraflarını 600x500px otomatik slayder halinde inceleyebilirsiniz.',
+                    resimler: [],
+                    notlar: []
+                },
+                {
+                    id: 'K-00002',
+                    baslik: 'Yayla Köyü',
+                    koyAdi: 'Yayla Köyü',
+                    renkTemasi: 'yesil',
+                    altBaslik: 'Yüksek Yayla Hattı',
+                    metin: 'Yaz aylarında serin havası, çeşmeleri ve geleneksel sohbetleriyle bilinen köy sayfamız.',
+                    resimler: [],
+                    notlar: []
+                }
+            ];
+            sayfalariKaydet();
+        }
+
+        if (!localStorage.getItem(IL_ILCE_KEY) && ilIlceler.length === 0) {
+            ilIlceler = [
+                {
+                    id: 'L-00001',
+                    il: 'Çankırı',
+                    ilce: 'Ilgaz',
+                    renkTemasi: 'amber',
+                    altBaslik: 'Batı Karadeniz Geçişi • Yayla ve Orman',
+                    metin: 'Ilgaz Dağı eteklerinde yer alan ilçe, doğal güzellikleri, yaylaları ve yöresel kültürüyle öne çıkar.',
+                    resimler: [],
+                    notlar: []
+                },
+                {
+                    id: 'L-00002',
+                    il: 'Kocaeli',
+                    ilce: 'Darıca',
+                    renkTemasi: 'mavi',
+                    altBaslik: 'Marmara Kıyısı • Tarihi ve Sahil Hattı',
+                    metin: 'Marmara Denizi kıyısında konumlanan Darıca, sahil yürüyüş alanları, tarihi dokusu ve ulaşım kolaylığıyla bilinir.',
+                    resimler: [],
+                    notlar: []
+                }
+            ];
+            ilIlceleriKaydet();
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', async function() {
         const bugun = bugunStr();
         document.getElementById('tarihRozet').textContent = bugun;
         document.getElementById('inpTarih').value = bugun;
@@ -2596,6 +2812,7 @@
                 guvenliLocalStorageSil(IL_ILCE_KEY);
                 guvenliLocalStorageSil(HEADER_KEY);
                 guvenliLocalStorageSil(IMG_OPT_KEY);
+                guvenliLocalStorageSil(GITHUB_INIT_KEY);
                 location.reload();
             }
         });
@@ -2854,6 +3071,11 @@
         document.getElementById('btnJsonYukleTetik').addEventListener('click', function() {
             document.getElementById('dosyaYukle').click();
         });
+        document.getElementById('btnGithubYedekGuncelle').addEventListener('click', function() {
+            if (confirm('GitHub üzerindeki güncel yedek çekilip mevcut yerel verilerin üzerine yazılsın mı?')) {
+                githubRawYedekCek(true, this);
+            }
+        });
         document.getElementById('dosyaYukle').addEventListener('change', jsonYedekYukle);
         document.getElementById('inpGorsel').addEventListener('change', function(e) {
             const file = e.target.files[0];
@@ -2872,86 +3094,11 @@
             if (e.target === this) modalKapat();
         });
 
-        if (!localStorage.getItem(STORAGE_KEY) && kayitlar.length === 0) {
-            kayitlar = [
-                {
-                    id: '00001',
-                    mod: 'belge',
-                    baslik: 'Türk Tarihi ve Kültür Atlası',
-                    altBilgi: 'Araştırma Yayınları',
-                    kategori: 'Kitap',
-                    tarih: bugun,
-                    ekBilgi: 'Raf A-01',
-                    metin: 'İlk Çağdan günümüze Türk devletleri ve kültür tarihini kapsayan temel başvuru kaynağı.',
-                    gorsel: '',
-                    favori: true
-                },
-                {
-                    id: '00002',
-                    mod: 'siir',
-                    baslik: 'Dağların Ardında',
-                    altBilgi: 'Kişisel Defter',
-                    kategori: 'Hece Ölçüsü',
-                    tarih: bugun,
-                    ekBilgi: 'Ilgaz',
-                    metin: 'Sabahın serinliğinde uyanır sisli doruklar,\nEski zaman türküsünü fısıldar ulu çamlar.',
-                    gorsel: '',
-                    favori: false
-                }
-            ];
-            veriyiKaydet();
-        }
+        modDegistir(aktifMod, false);
 
-        if (!localStorage.getItem(PAGES_KEY) && sayfalar.length === 0) {
-            sayfalar = [
-                {
-                    id: 'K-00001',
-                    baslik: 'Merkez Köy',
-                    koyAdi: 'Merkez Köy',
-                    renkTemasi: 'mavi',
-                    altBaslik: `Kayıt: ${bugun}`,
-                    metin: 'Köy seçerek bu köyün sayfasını açabilir, yeni yazılar ekleyebilir ve köy fotoğraflarını 600x500px otomatik slayder halinde inceleyebilirsiniz.',
-                    resimler: [],
-                    notlar: []
-                },
-                {
-                    id: 'K-00002',
-                    baslik: 'Yayla Köyü',
-                    koyAdi: 'Yayla Köyü',
-                    renkTemasi: 'yesil',
-                    altBaslik: 'Yüksek Yayla Hattı',
-                    metin: 'Yaz aylarında serin havası, çeşmeleri ve geleneksel sohbetleriyle bilinen köy sayfamız.',
-                    resimler: [],
-                    notlar: []
-                }
-            ];
-            sayfalariKaydet();
-        }
-
-        if (!localStorage.getItem(IL_ILCE_KEY) && ilIlceler.length === 0) {
-            ilIlceler = [
-                {
-                    id: 'L-00001',
-                    il: 'Çankırı',
-                    ilce: 'Ilgaz',
-                    renkTemasi: 'amber',
-                    altBaslik: 'Batı Karadeniz Geçişi • Yayla ve Orman',
-                    metin: 'Ilgaz Dağı eteklerinde yer alan ilçe, doğal güzellikleri, yaylaları ve yöresel kültürüyle öne çıkar.',
-                    resimler: [],
-                    notlar: []
-                },
-                {
-                    id: 'L-00002',
-                    il: 'Kocaeli',
-                    ilce: 'Darıca',
-                    renkTemasi: 'mavi',
-                    altBaslik: 'Marmara Kıyısı • Tarihi ve Sahil Hattı',
-                    metin: 'Marmara Denizi kıyısında konumlanan Darıca, sahil yürüyüş alanları, tarihi dokusu ve ulaşım kolaylığıyla bilinir.',
-                    resimler: [],
-                    notlar: []
-                }
-            ];
-            ilIlceleriKaydet();
+        const githubYuklendi = await githubRawYedekCek(false, null);
+        if (!githubYuklendi) {
+            varsayilanOrnekVerileriYukle();
         }
 
         modDegistir(aktifMod, false);
@@ -4137,7 +4284,7 @@
         return guvenliLocalStorageYaz(STORAGE_KEY, JSON.stringify(kayitlar));
     }
 
-      function jsonYedekIndir() {
+    function jsonYedekIndir() {
         const paket = {
             ustBaslik: ustBaslikBilgi,
             ilIlceler: ilIlceler,
@@ -4163,74 +4310,7 @@
             try {
                 const icerik = String(e.target.result || '').replace(/^\uFEFF/, '').trim();
                 const data = JSON.parse(icerik);
-
-                if (Array.isArray(data)) {
-                    const oncekiKayitlar = [...kayitlar];
-                    kayitlar = data;
-                    if (!veriyiKaydet()) {
-                        kayitlar = oncekiKayitlar;
-                        return;
-                    }
-                    ekraniYenile();
-                    alert('Yedek başarıyla geri yüklendi.');
-                    return;
-                }
-
-                if (data && typeof data === 'object') {
-                    const oncekiKayitlar = [...kayitlar];
-                    const oncekiIlIlceler = [...ilIlceler];
-                    const oncekiSayfalar = [...sayfalar];
-                    const oncekiBaslik = { ...ustBaslikBilgi, resimler: [...(ustBaslikBilgi.resimler || [])] };
-
-                    if (Array.isArray(data.sayfalar)) {
-                        sayfalar = sayfaDizisiniNormalizeEt(data.sayfalar);
-                        if (!sayfalariKaydet()) {
-                            sayfalar = oncekiSayfalar;
-                            return;
-                        }
-                    }
-
-                    if (Array.isArray(data.ilIlceler)) {
-                        ilIlceler = ilIlceDizisiniNormalizeEt(data.ilIlceler);
-                        if (!ilIlceleriKaydet()) {
-                            ilIlceler = oncekiIlIlceler;
-                            return;
-                        }
-                    }
-
-                    if (Array.isArray(data.kayitlar)) {
-                        kayitlar = data.kayitlar;
-                        if (!veriyiKaydet()) {
-                            kayitlar = oncekiKayitlar;
-                            return;
-                        }
-                    }
-
-                    if (data.ustBaslik) {
-                        const yuklenenSlaytlar = Array.isArray(data.ustBaslik.resimler)
-                            ? slaytDizisiNormalizeEt(data.ustBaslik.resimler)
-                            : (data.ustBaslik.resim ? [{ src: data.ustBaslik.resim, caption: String(data.ustBaslik.slaytAltyazi || '') }] : []);
-                        const adayBaslik = {
-                            ana: data.ustBaslik.ana || ustBaslikBilgi.ana,
-                            alt: data.ustBaslik.alt || ustBaslikBilgi.alt,
-                            resimler: yuklenenSlaytlar,
-                            slaytSureMs: parseInt(data.ustBaslik.slaytSureMs, 10) || 3500
-                        };
-                        if (!guvenliLocalStorageYaz(HEADER_KEY, JSON.stringify(adayBaslik))) {
-                            ustBaslikBilgi = oncekiBaslik;
-                            return;
-                        }
-                        ustBaslikBilgi = adayBaslik;
-                        aktifSlaytIndex = 0;
-                        ustBaslikUygula();
-                        slaytZamanlayiciBaslat();
-                    }
-
-                    ekraniYenile();
-                    alert(`Yedek başarıyla yüklendi.\nKöy Sayfası: ${sayfalar.length} | İl/İlçe: ${ilIlceler.length} | Kayıt: ${kayitlar.length}`);
-                } else {
-                    alert('Yedek dosyası formatı tanınmadı.');
-                }
+                yedekPaketiniUygula(data, false);
             } catch (err) {
                 alert('Dosya okuma hatası: ' + (err && err.message ? err.message : 'Geçersiz JSON dosyası.'));
             }
@@ -4243,3 +4323,5 @@
 
 </body>
 </html>
+     
+    
