@@ -923,11 +923,12 @@
         }
 
         /* İL İLÇE VE KÖY DAR VE YÜKSEK OTOMATİK RESİM SLAYDERİ (600x500px) */
-        .page-slider-box {
+    .page-slider-box {
             border: 1px solid var(--koy-kenar, var(--border));
-            border-radius: 10px;
-            padding: 8px;
+            border-radius: 16px;
+            padding: 10px;
             background: var(--surface);
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
             margin-bottom: 14px;
             width: 100%;
             max-width: 400px;
@@ -936,20 +937,19 @@
             min-width: 0;
         }
 
-   .page-slider-stage {
+        .page-slider-stage {
             position: relative;
             width: 100%;
             min-height: 180px;
             max-height: 300px;
-            border-radius: 8px;
+            border-radius: 12px;
             overflow: hidden;
             background: var(--surface);
             display: flex;
             align-items: center;
             justify-content: center;
         }
-
-        @media (max-width: 540px) {
+		@media (max-width: 540px) {
             .page-slider-stage {
                 max-height: 380px;
             }
@@ -960,6 +960,7 @@
             height: auto;
             max-width: 100%;
             max-height: 300px;
+            border-radius: 12px;
             object-fit: contain;
             cursor: pointer;
             display: block;
@@ -970,7 +971,6 @@
                 max-height: 380px;
             }
         }
-
         .page-slider-nav-btn {
             position: absolute;
             top: 50%;
@@ -997,7 +997,14 @@
         .page-slider-nav-btn.next {
             right: 8px;
         }
-
+        .entry-thumb,
+        .showcase-card img,
+        .multi-thumb-box img,
+        .header-slide-thumb-box img,
+        .modal-body img {
+            border-radius: 12px;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
+        }
         .page-slider-counter {
             position: absolute;
             top: 8px;
