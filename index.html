@@ -1498,12 +1498,16 @@
                 </div>
             </div>
             <div class="title-texts">
-                <div class="main-site-title" id="anaBaslikMetin">DİJİTAL ARŞİV VE TANITIM PORTALI</div>
+                <div class="main-site-title" id="anaBaslikMetin">ILGAZ TANITIM REHBERİ </div>
+				
                 <div class="main-site-subtitle" id="altBaslikMetin"></div>
                 <div class="slide-caption-badge" id="slaytAltyaziRozet"></div>
             </div>
         </div>
-        <button type="button" class="edit-title-btn" id="btnBaslikAc">Başlığı Düzenle</button>
+		<button onclick="cikisYap()" title="Çıkış Yap" style="background-color: #e74c3c; color: #ffffff; border: none; padding: 8px 14px; border-radius: 6px; font-weight: bold; cursor: pointer;">
+    Çıkış
+</button>
+        <button type="button" class="edit-title-btn" id="btnBaslikAc">DÜZENLE</button>
     </div>
 
     <!-- BAŞLIK VE SLAYDER DÜZENLEME PANELİ -->
@@ -2205,7 +2209,7 @@
         : (hamBaslik.resim ? [{ src: hamBaslik.resim, caption: String(hamBaslik.slaytAltyazi || '') }] : []);
 
     let ustBaslikBilgi = {
-        ana: hamBaslik.ana || 'DİJİTAL ARŞİV VE TANITIM PORTALI',
+        ana: hamBaslik.ana || 'ILGAZ TANITIM REHBERİ',
         alt: hamBaslik.alt || '',
         resimler: baslangicSlaytlar,
         slaytSureMs: parseInt(hamBaslik.slaytSureMs, 10) || 3500
@@ -4329,6 +4333,25 @@
         reader.readAsText(file, 'UTF-8');
         event.target.value = '';
     }
+	
+	window.cikisYap = function() {
+  if (window.AppInventor && window.AppInventor.setWebViewString) {
+    // Kodular veya App Inventor için sinyal gönderir
+    window.AppInventor.setWebViewString("exit_app");
+  } else {
+    // Tarayıcıda veya bilgisayarda test ediyorsanız
+    if (confirm("Uygulamadan çıkmak istiyor musunuz?")) {
+      document.body.innerHTML = `
+        <div style="display:flex; justify-content:center; align-items:center; height:100vh; background:#0f172a; color:#f8fafc; font-family:sans-serif; text-align:center;">
+          <div>
+            <h2 style="font-size:20px; font-weight:bold; margin-bottom:8px;">Uygulama Kapatıldı</h2>
+            <p style="font-size:13px; color:#94a3b8;">Sekmeyi veya pencereyi kapatabilirsiniz.</p>
+          </div>
+        </div>
+      `;
+    }
+  }
+};
 
 </script>
 
