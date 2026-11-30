@@ -2564,7 +2564,8 @@
         }
 
         try {
-            const yanit = await fetch(RAW_YEDEK_URL, { cache: 'no-store' });
+            const tazeUrl = RAW_YEDEK_URL + '?t=' + Date.now();
+            const yanit = await fetch(tazeUrl, { cache: 'no-store' });
             if (!yanit.ok) {
                 throw new Error('Bağlantı hatası: HTTP ' + yanit.status);
             }
