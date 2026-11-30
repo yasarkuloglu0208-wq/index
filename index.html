@@ -936,13 +936,14 @@
             min-width: 0;
         }
 
-        .page-slider-stage {
+   .page-slider-stage {
             position: relative;
             width: 100%;
-            height: 300px;
+            min-height: 180px;
+            max-height: 300px;
             border-radius: 8px;
             overflow: hidden;
-            background: #0b1120;
+            background: var(--surface);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -950,19 +951,18 @@
 
         @media (max-width: 540px) {
             .page-slider-stage {
-                height: 380px;
+                max-height: 380px;
             }
         }
 
-       .page-slider-stage img {
-            width: 100%;
-            height: 100%;
-            min-height: 240px;
+        .page-slider-stage img {
+            width: auto;
+            height: auto;
+            max-width: 100%;
+            max-height: 300px;
             object-fit: contain;
             cursor: pointer;
             display: block;
-            opacity: 1 !important;
-            visibility: visible !important;
         }
 
         @media (max-width: 540px) {
